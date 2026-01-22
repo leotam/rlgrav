@@ -1,0 +1,31 @@
+# Threshold Sweep: N=24, M=14
+# Research Question: Is M=14 the minimum for N=24 chaos?
+
+experiment:
+  name: threshold_N24_M14
+  tier: 2
+  description: "Lower bound test for chaos threshold"
+
+physics:
+  n_majoranas: 24
+  min_terms: 14
+  target_gap_ratio: 0.53
+  target_fidelity: 0.30
+
+training:
+  n_episodes: 300
+  n_envs: 8
+  lr_schedule: warmup_decay
+  base_lr: 0.01
+  state_entropy: true
+  novel_state_bonus: 0.5
+
+hardware:
+  grid: sycamore_5x5
+  max_depth: 50
+  max_physical_qubits: 24
+
+verification:
+  run_7_pillar_suite: true
+  random_baseline_samples: 10000
+  noise_study: [0.001, 0.005, 0.01]

@@ -1,0 +1,31 @@
+# Positive Control: N=14, M=5
+# Research Question: Can RL find chaos in small N=14 system? (Should be easy)
+
+experiment:
+  name: control_N14_M5
+  tier: 1
+  description: "Gold standard positive control - proves code works"
+
+physics:
+  n_majoranas: 14
+  min_terms: 5
+  target_gap_ratio: 0.53
+  target_fidelity: 0.30
+
+training:
+  n_episodes: 200
+  n_envs: 8
+  lr_schedule: warmup_decay
+  base_lr: 0.01
+  state_entropy: true
+  novel_state_bonus: 0.5
+
+hardware:
+  grid: sycamore_5x5
+  max_depth: 50
+  max_physical_qubits: 14
+
+verification:
+  run_7_pillar_suite: true
+  expected_gap_ratio: ">0.50"
+  notes: "If this fails, N=24 results are suspect"

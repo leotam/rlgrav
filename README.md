@@ -4,6 +4,51 @@ This repository contains the reference implementation for the paper **["Geometry
 
 It provides a high-performance, tensor-optimized framework for simulating Sachdev-Ye-Kitaev (SYK) quantum many-body systems. The codebase focuses on holographic properties, including wormhole traversability (OTOC), spectral form factors (SFF), and chaos indicators (Gap Ratio) across different sparsity levels and geometries.
 
+## What's New: Hardware-Aware RL Optimizer
+
+We've added a **Reinforcement Learning agent** that discovers sparse SYK Hamiltonians optimized for Google Sycamore hardware:
+
+- **Chaos-preserving sparsity**: Finds minimal term sets that maintain GOE statistics
+- **Hardware-aware rewards**: Accounts for gate fidelity, SWAP overhead, and decoherence
+- **Versioned reward functions**: V1 (original) and V2 (chaos-gated) for experimentation
+
+### Quick Start: RL Training
+
+```bash
+# Single GPU training
+python run_experiment.py rl_train --n_majoranas 24 --use_gpu --n_episodes 1000
+
+# Multi-GPU with different LR schedules
+CUDA_VISIBLE_DEVICES=0 python run_experiment.py rl_train --lr_schedule warmup_decay &
+CUDA_VISIBLE_DEVICES=1 python run_experiment.py rl_train --lr_schedule cosine &
+CUDA_VISIBLE_DEVICES=2 python run_experiment.py rl_train --lr_schedule constant &
+```
+
+### Visualization Tools
+
+```bash
+# Reward surface heatmap (V1 vs V2 comparison)
+python scripts/visualize_reward_surface.py --compare
+
+# Sycamore hardware mapping
+python scripts/visualize_sycamore.py --pkl training_runs/best_hamiltonian.pkl
+
+# Pre-training diagnostic
+python scripts/reward_diagnostic.py --n_episodes 50
+```
+
+### Training Monitor
+
+```bash
+# Start hourly monitoring with auto-analysis
+python scripts/training_monitor.py --monitor
+
+# Single status check
+python scripts/training_monitor.py --check
+```
+
+---
+
 ## Installation
 
 ```bash
@@ -25,7 +70,7 @@ nvidia-docker run --gpus all -it --rm \
     nvcr.io/nvidia/cuquantum-appliance:25.11-cuda12.9.1-devel-ubuntu24.04-x86_64
 ```
 
-## Usage
+## Paper Figures
 
 The simulations are driven by a single CLI entry point: `run_experiment.py`.
 
@@ -34,33 +79,31 @@ The simulations are driven by a single CLI entry point: `run_experiment.py`.
 Evaluates the robustness of the traversable wormhole protocol as the Hamiltonian is sparsified.
 
 ```bash
-time python run_experiment.py benchmark --ensemble 40
+python run_experiment.py benchmark --ensemble 40
 ```
 
 ### Figure 2: Phase Diagram
 
-Sweeps system sizes (\(N=4\) to \(12\)) and sparsities to map the "Holographic Phase" boundary where the wormhole remains open.
+Sweeps system sizes (N=4 to 12) and sparsities to map the "Holographic Phase" boundary.
 
 ```bash
-time python run_experiment.py phase_diagram --ensemble 40
+python run_experiment.py phase_diagram --ensemble 40
 ```
-
-Data is saved to `v2syk_phase_data/` and allows for resuming interrupted runs.
 
 ### Figure 3: Linear Geometry
 
-Simulates a 1D chain geometry (Linear SYK) to test teleportation fidelity in non-all-to-all connected systems.
+Simulates a 1D chain geometry (Linear SYK) to test teleportation fidelity.
 
 ```bash
-time python run_experiment.py linear --ensemble 32
+python run_experiment.py linear --ensemble 32
 ```
 
 ### Figure 4: Shapiro Delay
 
-Measures the time delay of the signal as a function of the perturbation strength (simulating the gravitational Shapiro delay).
+Measures the time delay of the signal as a function of perturbation strength.
 
 ```bash
-time python run_experiment.py shapiro --sparsity 0.1 --ensemble 1000
+python run_experiment.py shapiro --sparsity 0.1 --ensemble 1000
 ```
 
 ### Figure 5: GPU Gap Ratio
@@ -68,60 +111,44 @@ time python run_experiment.py shapiro --sparsity 0.1 --ensemble 1000
 Calculates the adjacent gap ratio to detect the transition from chaotic (GUE) to integrable (Poisson) statistics.
 
 ```bash
-time python run_experiment.py gpu_gap --ensemble 8
+python run_experiment.py gpu_gap --ensemble 8
 ```
 
-**Hardware Note:** The results in the paper for Figure 5 were generated using 2x NVIDIA RTX A6000 GPUs. The rest is run on a 48 core, 128GB RAM machine.
+**Hardware Note:** Results for Figure 5 were generated using 2x NVIDIA RTX A6000 GPUs.
 
 ## Project Structure
 
-- **`src/physics`**: Core logic for Hamiltonian generation, Majorana algebra, and time evolution.
-- **`src/experiments`**: Standalone modules corresponding to each figure in the paper.
-- **`src/config.py`**: Thread safety configurations and physics constants (J=1.0, beta=4.0).
+```
+src/
+├── physics/          # Hamiltonian generation, Majorana algebra, time evolution
+├── experiments/      # Standalone modules for each paper figure
+├── rl/               # Reinforcement learning components
+│   ├── agent.py      # Policy gradient agent with action masking
+│   ├── environment.py    # Hardware-aware SYK environment
+│   ├── environments.py   # Versioned environments (V1/V2)
+│   ├── hardware.py       # Sycamore grid, SWAP estimation
+│   └── trainer.py        # Training loop with LR schedules
+└── config.py         # Thread safety, physics constants
 
-If you want a fast smoke test run:
-```bash
-time python run_experiment.py benchmark --ensemble 2 --sparsity 1.0
-time python run_experiment.py phase_diagram --n_values 4 --ensemble 2 --sparsity 1.0
-time python run_experiment.py linear --ensemble 2 --sparsity 1.0
-time python run_experiment.py shapiro --ensemble 2 --n_majoranas 8
-time python run_experiment.py gpu_gap --gpus 0 --n_values 16 --ensemble 1 --sparsity 1.0
+scripts/
+├── training_monitor.py      # GPU health, auto-launch, analysis
+├── reward_diagnostic.py     # Pre-flight reward landscape check
+├── visualize_sycamore.py    # Hardware mapping visualization
+└── visualize_reward_surface.py  # Reward function comparison
 ```
 
-```
-FIGURE 1: SYK COMPRESSION BENCHMARK (Ensemble=2)
-Sp 100.0% | Terms: 495/495 | Peak: 0.0309 | SFF Ratio: 1.37
+## RL Agent Details
 
-Generating Figure 1...
-Saved figure to figures/figure1_benchmark.png
+The agent uses **policy gradient** with:
+- Xavier initialization
+- Moving average baseline
+- Action masking (prevents invalid actions)
+- Norm-based gradient clipping
 
-FIGURE 2: PHASE DIAGRAM SWEEP
-Running N=4 Sp=1.0...
-Generating Figure 2...
-
-FIGURE 3: LINEAR GEOMETRY SWEEP
-Running 10 simulations...
-[Parallel(n_jobs=-1)]: Using backend LokyBackend with 48 concurrent workers.
-[Parallel(n_jobs=-1)]: Done   2 out of  10 | elapsed:    0.7s remaining:    2.8s
-[Parallel(n_jobs=-1)]: Done   5 out of  10 | elapsed:    0.7s remaining:    0.7s
-[Parallel(n_jobs=-1)]: Done   8 out of  10 | elapsed:    0.7s remaining:    0.2s
-[Parallel(n_jobs=-1)]: Done  10 out of  10 | elapsed:    0.9s finished
-
-FIGURE 4: SHAPIRO DELAY (N=8, Ensemble=2)
-Simulating Strength 0.00...
-Simulating Strength 0.39...
-Simulating Strength 0.79...
-Simulating Strength 1.18...
-Simulating Strength 1.57...
-
-============================================================
-FIGURE 5: GPU GAP RATIO SCALING
-GPUs: [0] | N_Values: [16] | Ensemble: 1
-============================================================
-Running 1 tasks...
-Total Runtime: 5.36s
-Saved figures/figure5_gap_scaling.png
-```
+**Reward function V2** (chaos-gated):
+- Qubit minimization bonus is gated by chaos progress
+- Prevents "lazy" agents finding tiny integrable Hamiltonians
+- Steeper gradient near GOE threshold (0.53)
 
 ## License & Citation
 
